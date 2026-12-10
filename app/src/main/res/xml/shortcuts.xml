@@ -1,0 +1,45 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="compose"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_compose"
+        android:shortcutShortLabel="@string/shortcut_compose"
+        android:shortcutLongLabel="@string/shortcut_compose_long">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="com.example.ssschat"
+            android:targetClass="com.example.ssschat.MainActivity">
+            <extra android:name="sss_route" android:value="compose" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="messages"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_messages"
+        android:shortcutShortLabel="@string/shortcut_messages"
+        android:shortcutLongLabel="@string/shortcut_messages_long">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="com.example.ssschat"
+            android:targetClass="com.example.ssschat.MainActivity">
+            <extra android:name="sss_route" android:value="messages" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="profile"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_profile"
+        android:shortcutShortLabel="@string/shortcut_profile"
+        android:shortcutLongLabel="@string/shortcut_profile_long">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetPackage="com.example.ssschat"
+            android:targetClass="com.example.ssschat.MainActivity">
+            <extra android:name="sss_route" android:value="profile" />
+        </intent>
+    </shortcut>
+</shortcuts>

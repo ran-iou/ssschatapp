@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SSS Web Client (nodeweb)</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f0f2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+        .chat-card { width: 100%; max-width: 480px; height: 600px; background: #ffffff; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; }
+        .chat-header { background: #1a1a1a; color: white; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; }
+        .chat-header h2 { font-size: 18px; font-weight: 600; }
+        .status-badge { font-size: 12px; background: #22c55e; color: white; padding: 4px 10px; border-radius: 12px; }
+        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; background: #f9fafb; display: flex; flex-direction: column; gap: 12px; }
+        .message { max-width: 80%; display: flex; flex-direction: column; }
+        .message.received { align-self: flex-start; }
+        .message.sent { align-self: flex-end; }
+        .meta { font-size: 11px; color: #6b7280; margin-bottom: 4px; }
+        .message.sent .meta { text-align: right; }
+        .bubble { padding: 10px 14px; border-radius: 8px; font-size: 14px; line-height: 1.4; word-break: break-word; }
+        .message.sent .bubble { background: #18181b; color: white; }
+        .message.received .bubble { background: #e4e4e7; color: #18181b; }
+        .chat-input { display: flex; padding: 12px; background: #ffffff; border-top: 1px solid #e5e7eb; gap: 8px; }
+        .chat-input input { flex: 1; padding: 10px 14px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; outline: none; }
+        .chat-input button { padding: 10px 20px; background: #18181b; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
+        .chat-input button:hover { background: #27272a; }
+    </style>
+</head>
+<body>
+
+<div class="chat-card">
+    <div class="chat-header">
+        <div>
+            <h2>SSS Web Client</h2>
+            <div style="font-size: 12px; opacity: 0.8; margin-top: 2px;">Sender: nodeweb</div>
+        </div>
+        <span class="status-badge" id="statusBadge">Connected</span>
+    </div>
+
+    <div class="chat-messages" id="chatMessages">
+    </div>
+
+    <div class="chat-input">
+        <input type="text" id="msgInput" placeholder="Type a message from web..." onkeydown="if(event.key==='Enter') sendMessage()">
+        <button onclick="sendMessage()">Send</button>
+    </div>
+</div>
+
+<script>
+    let ws;
+    const chatMessages = document.getElementById('chatMessages');
+    const msgInput = document.getElementById('msgInput');
+    const statusBadge = document.getElementById('statusBadge');
+
+    function connectWS() {
+        const wsProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = wsProtocol + '//' + location.host;
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = () => {
+            statusBadge.innerText = "Online";
+            statusBadge.style.background = "#22c55e";
+        };
+
+        ws.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                if (data.type === 'message') {
+                    appendMessage(data.sender, data.message, data.timestamp, data.sender === 'nodeweb');
+                }
+            } catch(e) { console.error(e); }
+        };
+
+        ws.onclose = () => {
+            statusBadge.innerText = "Offline";
+            statusBadge.style.background = "#ef4444";
+            setTimeout(connectWS, 3000);
+        };
+    }
+
+    function appendMessage(sender, text, timestamp, isSent) {
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `message ${isSent ? 'sent' : 'received'}`;
+        msgDiv.innerHTML = `
+            <div class="meta">${sender} · ${timestamp || new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</div>
+            <div class="bubble">${text}</div>
+        `;
+        chatMessages.appendChild(msgDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function sendMessage() {
+        const text = msgInput.value.trim();
+        if(!text) return;
+
+        const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        const payload = {
+            type: 'message',
+            sender: 'nodeweb',
+            message: text,
+            timestamp: time,
+            isFromApp: false
+        };
+
+        if(ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(payload));
+        } else {
+            // Local fallback append
+            appendMessage('nodeweb', text, time, true);
+        }
+
+        msgInput.value = '';
+    }
+
+    connectWS();
+</script>
+</body>
+</html>

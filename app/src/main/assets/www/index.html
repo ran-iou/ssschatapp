@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>SSS — Somebody, Somewhere, Something</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand__mark">S</div>
+      <div class="brand__copy">
+        <div class="brand__name">SSS</div>
+        <div class="brand__tag">Somebody · Somewhere · Something</div>
+      </div>
+    </div>
+    <button class="iconbtn" id="searchBtn" aria-label="Search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+    </button>
+  </header>
+
+  <section class="feedhead" id="feedHead">
+    <div class="tabs" id="tabs">
+      <button class="tab is-active" data-tab="for">For you</button>
+      <button class="tab" data-tab="near">Nearby</button>
+    </div>
+    <div class="locline">
+      <svg viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"></path><circle cx="12" cy="10" r="2.4"></circle></svg>
+      <span>President University · right now</span>
+    </div>
+  </section>
+
+  <main class="view" id="viewHome">
+    <div class="concept">
+      <div class="concept__label">THE POINT</div>
+      <div class="concept__text">Somebody near you knows something you need — right now.</div>
+      <div class="concept__sub">Post what you know. Tag where you are. See what's happening around you.</div>
+    </div>
+    <div id="feedList" class="feed"></div>
+  </main>
+
+  <main class="view hidden" id="viewExplore">
+    <div class="searchwrap">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+      <input id="exploreSearch" type="search" placeholder="Search people, places, things" autocomplete="off">
+    </div>
+    <div class="section">
+      <div class="section__head"><span>Trending near you</span><span class="section__time">Now</span></div>
+      <div id="trendList"></div>
+    </div>
+    <div class="section">
+      <div class="section__head"><span>People who know things</span><span class="section__time">Nearby</span></div>
+      <div id="peopleList"></div>
+    </div>
+  </main>
+
+  <main class="view hidden" id="viewMessages">
+    <div class="viewhead">
+      <div>
+        <div class="viewhead__title">Messages</div>
+        <div class="viewhead__sub">Private conversations, voice notes included.</div>
+      </div>
+      <button class="iconbtn" id="newMessageBtn" aria-label="New message">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>
+      </button>
+    </div>
+    <div id="convoList" class="convolist"></div>
+  </main>
+
+  <main class="view hidden" id="viewChat">
+    <header class="chathead">
+      <button class="iconbtn" id="chatBack" aria-label="Back">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"></path></svg>
+      </button>
+      <div class="avatar avatar--sm" id="chatAvatar">A</div>
+      <div class="chathead__copy">
+        <div class="chathead__name" id="chatName">Ayu</div>
+        <div class="chathead__status"><i></i> Online now</div>
+      </div>
+      <button class="iconbtn" aria-label="More">
+        <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"></circle><circle cx="12" cy="12" r="1.4"></circle><circle cx="19" cy="12" r="1.4"></circle></svg>
+      </button>
+    </header>
+    <div class="chatbody" id="chatBody"></div>
+    <div class="chatcomposer">
+      <button class="iconbtn" id="chatPhotoBtn" aria-label="Photo">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"></rect><circle cx="8.5" cy="10" r="1.5"></circle><path d="M21 16l-5-5-5 5-2-2-4 4"></path></svg>
+      </button>
+      <input id="chatInput" type="text" placeholder="Message…" autocomplete="off">
+      <button class="iconbtn mic" id="chatMic" aria-label="Record voice note">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"></path></svg>
+      </button>
+      <button class="sendbtn" id="chatSend" aria-label="Send">
+        <svg viewBox="0 0 24 24"><path d="M3.4 20.4 21.2 12.4 3.4 3.6 3.4 10.1 15.2 12 3.4 13.9Z"></path></svg>
+      </button>
+    </div>
+  </main>
+
+  <main class="view hidden" id="viewProfile">
+    <div class="profilecard">
+      <div class="profilecard__banner"></div>
+      <div class="profilecard__row">
+        <div class="avatar avatar--lg">Y</div>
+        <button class="btn btn--outline" id="editProfileBtn">Edit profile</button>
+      </div>
+      <div class="profilecard__name">You</div>
+      <div class="profilecard__handle">@you · President University</div>
+      <div class="profilecard__bio">I post what I know, where I am, when it matters. SSS.</div>
+      <div class="profilecard__stats">
+        <div><b id="statPosts">0</b><span>Posts</span></div>
+        <div><b>128</b><span>Following</span></div>
+        <div><b>64</b><span>Followers</span></div>
+      </div>
+      <div class="profilecard__tabs"><button class="is-active">Posts</button><button>Replies</button><button>Likes</button></div>
+    </div>
+    <div id="profileFeed" class="feed"></div>
+  </main>
+
+  <nav class="bottomnav" id="bottomNav">
+    <button class="navbtn is-active" data-nav="home" aria-label="Home">
+      <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>
+    </button>
+    <button class="navbtn" data-nav="explore" aria-label="Explore">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+    </button>
+    <button class="navbtn navbtn--compose" id="composeBtn" aria-label="Create post">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>
+    </button>
+    <button class="navbtn" data-nav="messages" aria-label="Messages">
+      <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l2.2-3.6A8 8 0 1 1 21 12Z"></path></svg>
+    </button>
+    <button class="navbtn" data-nav="profile" aria-label="Profile">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+    </button>
+  </nav>
+
+</div>
+
+<div class="modal hidden" id="composeModal">
+  <div class="sheet">
+    <div class="sheet__handle"></div>
+    <div class="sheet__head">
+      <button class="textbtn" id="composeCancel">Cancel</button>
+      <div class="sheet__title">New post</div>
+      <button class="postbtn" id="composePost" disabled>Post</button>
+    </div>
+    <div class="composer">
+      <div class="avatar avatar--sm">Y</div>
+      <div class="composer__body">
+        <textarea id="composeText" rows="3" placeholder="What do you know? Where are you?"></textarea>
+        <div id="composePhotoPreview" class="preview hidden"></div>
+        <div id="composeVoicePreview" class="preview hidden"></div>
+        <div class="chips">
+          <button class="chip" id="photoBtn">
+            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"></rect><circle cx="8.5" cy="10" r="1.5"></circle><path d="M21 16l-5-5-5 5-2-2-4 4"></path></svg>
+            Photo
+          </button>
+          <button class="chip" id="voiceBtn">
+            <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"></path></svg>
+            <span id="voiceLabel">Voice</span>
+          </button>
+          <button class="chip is-on" id="locationBtn">
+            <svg viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"></path><circle cx="12" cy="10" r="2.4"></circle></svg>
+            <span id="locationLabel">President University</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="commentsModal">
+  <div class="sheet sheet--tall">
+    <div class="sheet__handle"></div>
+    <div class="sheet__head">
+      <button class="textbtn" id="commentsClose">Close</button>
+      <div class="sheet__title">Comments</div>
+      <span style="width:52px"></span>
+    </div>
+    <div class="comments" id="commentsList"></div>
+    <div class="commentcomposer">
+      <input id="commentInput" type="text" placeholder="Add a comment…" autocomplete="off">
+      <button class="sendbtn" id="commentSend" aria-label="Send comment">
+        <svg viewBox="0 0 24 24"><path d="M3.4 20.4 21.2 12.4 3.4 3.6 3.4 10.1 15.2 12 3.4 13.9Z"></path></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<input id="photoInput" type="file" accept="image/*" hidden>
+<input id="chatPhotoInput" type="file" accept="image/*" hidden>
+<div class="toast hidden" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

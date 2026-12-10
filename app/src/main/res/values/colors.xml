@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#FFFFFF</color>
+    <color name="sunken">#F7F7F7</color>
+    <color name="ink">#111111</color>
+    <color name="body">#333333</color>
+    <color name="muted">#6F6F6F</color>
+    <color name="faint">#949494</color>
+    <color name="rule">#E4E4E4</color>
+    <color name="accent">#D00000</color>
+    <color name="accent_dark">#B00000</color>
+    <color name="accent_subtle">#FDF2F2</color>
+    <color name="white">#FFFFFF</color>
+    <color name="online">#1F9D55</color>
+    <color name="away">#B7791F</color>
+    <color name="offline">#949494</color>
+</resources>

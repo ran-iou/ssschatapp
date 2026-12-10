@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">SSS</string>
+    <string name="shortcut_compose">New post</string>
+    <string name="shortcut_compose_long">Write a new SSS post</string>
+    <string name="shortcut_messages">Messages</string>
+    <string name="shortcut_messages_long">Open your private messages</string>
+    <string name="shortcut_profile">Profile</string>
+    <string name="shortcut_profile_long">Open your SSS profile</string>
+</resources>
