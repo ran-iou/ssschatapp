@@ -11,6 +11,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -69,6 +72,10 @@ public class MainActivity extends AppCompatActivity {
     private String pendingRoute;
     private ValueCallback<Uri[]> filePathCallback;
     private Uri cameraOutputUri;
+    private SpeechRecognizer speechRecognizer;
+    private boolean speechListening;
+    private String pendingSpeechLanguage;
+    private static final int REQ_SPEECH = 1003;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -178,6 +185,154 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void haptic() {
             runOnUiThread(() -> webView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP));
+        }
+
+        @JavascriptInterface
+        public void setBarStyle(boolean dark) {
+            runOnUiThread(() -> {
+                WindowInsetsControllerCompat controller =
+                        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                controller.setAppearanceLightStatusBars(!dark);
+                controller.setAppearanceLightNavigationBars(!dark);
+            });
+        }
+
+        @JavascriptInterface
+        public void startSpeech(String languageTag) {
+            runOnUiThread(() -> startSpeechRecognition(languageTag));
+        }
+
+        @JavascriptInterface
+        public void stopSpeech() {
+            runOnUiThread(MainActivity.this::stopSpeechRecognition);
+        }
+    }
+
+    /* ---------------- speech to text ---------------- */
+    private void startSpeechRecognition(String languageTag) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            emitSpeechError(7, "Speech recognition is not available on this device.");
+            return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingSpeechLanguage = languageTag;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_SPEECH);
+            return;
+        }
+        stopSpeechRecognition();
+        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        speechListening = true;
+        speechRecognizer.setRecognitionListener(new RecognitionListener() {
+            @Override public void onReadyForSpeech(Bundle params) {}
+            @Override public void onBeginningOfSpeech() {}
+            @Override public void onRmsChanged(float rmsdB) {}
+            @Override public void onBufferReceived(byte[] buffer) {}
+            @Override public void onEndOfSpeech() {}
+
+            @Override
+            public void onError(int error) {
+                speechListening = false;
+                emitSpeechError(error, speechErrorMessage(error));
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                speechListening = false;
+                String text = firstSpeechResult(results);
+                if (text != null && !text.isEmpty()) {
+                    emitSpeech("onResult", text);
+                }
+                emitSpeechEnd();
+            }
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                String text = firstSpeechResult(partialResults);
+                if (text != null && !text.isEmpty()) {
+                    emitSpeech("onPartial", text);
+                }
+            }
+
+            @Override
+            public void onEvent(int eventType, Bundle params) {}
+        });
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag == null ? "en-US" : languageTag);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        try {
+            speechRecognizer.startListening(intent);
+        } catch (Exception e) {
+            speechListening = false;
+            emitSpeechError(8, e.getMessage() == null ? "Could not start speech recognition." : e.getMessage());
+        }
+    }
+
+    private void stopSpeechRecognition() {
+        if (speechRecognizer != null) {
+            try { speechRecognizer.stopListening(); } catch (Exception ignored) {}
+            try { speechRecognizer.cancel(); } catch (Exception ignored) {}
+            try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+            speechRecognizer = null;
+        }
+        if (speechListening) {
+            speechListening = false;
+            emitSpeechEnd();
+        }
+    }
+
+    private String firstSpeechResult(Bundle bundle) {
+        if (bundle == null) return null;
+        ArrayList<String> matches = bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        return matches == null || matches.isEmpty() ? null : matches.get(0);
+    }
+
+    private String speechErrorMessage(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_AUDIO: return "Audio recording error.";
+            case SpeechRecognizer.ERROR_CLIENT: return "Speech client error.";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "Microphone permission is needed for dictation.";
+            case SpeechRecognizer.ERROR_NETWORK: return "No internet for speech recognition.";
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "Speech recognition timed out.";
+            case SpeechRecognizer.ERROR_NO_MATCH: return "No speech was recognized. Try again.";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "Speech recognition is busy.";
+            case SpeechRecognizer.ERROR_SERVER: return "Speech server error.";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "No speech was detected.";
+            default: return "Speech recognition error " + error + ".";
+        }
+    }
+
+    private void emitSpeech(String method, String text) {
+        if (webView == null) return;
+        String js = "window.SssSpeech && window.SssSpeech." + method + "("
+                + org.json.JSONObject.quote(text) + ")";
+        webView.evaluateJavascript(js, null);
+    }
+
+    private void emitSpeechError(int code, String message) {
+        if (webView == null) return;
+        String js = "window.SssSpeech && window.SssSpeech.onError(" + code + ","
+                + org.json.JSONObject.quote(message) + ")";
+        webView.evaluateJavascript(js, null);
+    }
+
+    private void emitSpeechEnd() {
+        if (webView == null) return;
+        webView.evaluateJavascript("window.SssSpeech && window.SssSpeech.onEnd()", null);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_SPEECH) {
+            String language = pendingSpeechLanguage;
+            pendingSpeechLanguage = null;
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startSpeechRecognition(language == null ? "en-US" : language);
+            } else {
+                emitSpeechError(9, "Microphone permission was denied.");
+            }
         }
     }
 
@@ -494,6 +649,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        stopSpeechRecognition();
         if (webView != null) {
             webView.destroy();
             webView = null;

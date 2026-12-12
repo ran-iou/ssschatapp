@@ -1,5 +1,7 @@
 /* SSS — Somebody, Somewhere, Something.
-   A small, offline-first social feed: posts, photos, voice notes and DMs. */
+   Hyperlocal social feed: posts tagged with where you are and how long
+   the information stays useful. Works local-first; goes live when
+   config.js holds Supabase keys. */
 (() => {
   'use strict';
 
@@ -7,7 +9,29 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const POSTS_KEY = 'sss_posts_v3';
   const DMS_KEY = 'sss_dms_v3';
-  const USER = { name: 'You', handle: 'you', initial: 'Y', place: 'President University' };
+  const NOTIF_KEY = 'sss_notifs_v1';
+  const SEEN_KEY = 'sss_seen_v1';
+  const THEME_KEY = 'sss_theme';
+  const ACCENT_KEY = 'sss_accent';
+  const USER_KEY = 'sss_display_name';
+  const COLOR_KEY = 'sss_avatar_color';
+  const LANG_KEY = 'sss_dictation_lang';
+
+  const sync = window.SSSSync || null;
+  const LIVE = sync ? sync.isLive() : false;
+
+  const ACCENTS = ['red', 'teal', 'indigo', 'amber', 'forest', 'graphite'];
+  const SEED_CLIENT = 'seed';
+
+  const user = {
+    get name() { return localStorage.getItem(USER_KEY) || 'You'; },
+    set name(v) { localStorage.setItem(USER_KEY, String(v || 'You').slice(0, 40)); },
+    get color() { return localStorage.getItem(COLOR_KEY) || '#d00000'; },
+    set color(v) { localStorage.setItem(COLOR_KEY, v); },
+    get handle() { return (this.name || 'you').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'you'; },
+    get initial() { return (this.name || 'Y').trim().charAt(0).toUpperCase(); },
+    get place() { return 'President University'; }
+  };
 
   const icon = {
     pin: '<svg viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"></path><circle cx="12" cy="10" r="2.4"></circle></svg>',
@@ -17,7 +41,8 @@
     save: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4Z"></path></svg>',
     share: '<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.6"></circle><circle cx="6" cy="12" r="2.6"></circle><circle cx="18" cy="19" r="2.6"></circle><path d="M8.3 10.8 15.7 6.4M8.3 13.2l7.4 4.4"></path></svg>',
     mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"></path></svg>',
-    send: '<svg viewBox="0 0 24 24"><path d="M3.4 20.4 21.2 12.4 3.4 3.6 3.4 10.1 15.2 12 3.4 13.9Z"></path></svg>'
+    send: '<svg viewBox="0 0 24 24"><path d="M3.4 20.4 21.2 12.4 3.4 3.6 3.4 10.1 15.2 12 3.4 13.9Z"></path></svg>',
+    eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>'
   };
 
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
@@ -34,42 +59,73 @@
     } catch (e) { return fallback; }
   }
   function save(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { toast('Storage is full — remove a photo or voice note.'); }
+    try { localStorage.setItem(key, JSON.stringify(value)); }
+    catch (e) { toast('Storage is full — remove a photo or voice note.'); }
+  }
+
+  /* ---------------- theme ---------------- */
+  function applyTheme(theme) {
+    const dark = theme === 'dark' || (theme === 'system' &&
+      window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    const meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#121212' : '#ffffff');
+    if (window.SssNative && window.SssNative.setBarStyle) {
+      try { window.SssNative.setBarStyle(dark); } catch (e) {}
+    }
+  }
+  function currentTheme() { return localStorage.getItem(THEME_KEY) || 'system'; }
+  function currentAccent() { return localStorage.getItem(ACCENT_KEY) || 'red'; }
+  function setTheme(theme) {
+    localStorage.setItem(THEME_KEY, theme);
+    applyTheme(theme);
+    syncSettingsUI();
+  }
+  function setAccent(accent) {
+    if (ACCENTS.indexOf(accent) < 0) accent = 'red';
+    localStorage.setItem(ACCENT_KEY, accent);
+    document.documentElement.setAttribute('data-accent', accent);
+    syncSettingsUI();
   }
 
   /* ---------------- seed data ---------------- */
   const seedPosts = [
     {
-      id: 'p1', name: 'Ayu Prameswari', handle: 'ayu.p', initial: 'A', color: '#d00000',
-      place: 'Canteen · 2nd floor · 120 m', time: '2m',
+      id: 'p1', clientId: SEED_CLIENT, name: 'Ayu Prameswari', handle: 'ayu.p', initial: 'A', color: '#d00000',
+      place: 'Canteen · 2nd floor · 120 m', time: '2m', createdAt: Date.now() - 120000,
+      category: 'Food', expiresAt: Date.now() + 7200000,
       text: 'The good iced tea is back at the 2nd floor canteen. If you were waiting for a sign, this is it.',
       visual: 'linear-gradient(135deg,#d00000,#ff8a5c)', visualLabel: 'Canteen, 2nd floor · just now',
-      likes: 24, liked: false, reposts: 3, saved: false,
+      likes: 24, liked: false, reposts: 3, saved: false, views: [],
       comments: [
         { name: 'Rian', handle: 'rian', text: 'On my way.', time: '1m' },
         { name: 'Mira', handle: 'miraa', text: 'Finally.', time: '1m' }
       ]
     },
     {
-      id: 'p2', name: 'Rian Saputra', handle: 'rian', initial: 'R', color: '#1f2937',
-      place: 'Library · 3rd floor · 300 m', time: '12m',
+      id: 'p2', clientId: SEED_CLIENT, name: 'Rian Saputra', handle: 'rian', initial: 'R', color: '#1f2937',
+      place: 'Library · 3rd floor · 300 m', time: '12m', createdAt: Date.now() - 720000,
+      category: 'Study', expiresAt: Date.now() + 14400000,
       text: 'Quiet floor is actually quiet today. Third row by the window is free — bring your charger.',
-      likes: 11, liked: false, reposts: 1, saved: false,
+      likes: 11, liked: false, reposts: 1, saved: false, views: [],
       comments: [{ name: 'Ayu', handle: 'ayu.p', text: 'Claiming that seat after class.', time: '8m' }]
     },
     {
-      id: 'p3', name: 'Mira Larasati', handle: 'miraa', initial: 'M', color: '#b7791f',
-      place: 'Dorm B · lobby · 450 m', time: '28m',
+      id: 'p3', clientId: SEED_CLIENT, name: 'Mira Larasati', handle: 'miraa', initial: 'M', color: '#b7791f',
+      place: 'Dorm B · lobby · 450 m', time: '28m', createdAt: Date.now() - 1680000,
+      category: 'Lost and found', expiresAt: Date.now() + 86400000,
       text: 'Someone left a black umbrella in the lobby. It is on the bench near the lift — I gave it to security.',
       visual: 'linear-gradient(135deg,#1f2937,#6b7280)', visualLabel: 'Dorm B lobby · a few minutes ago',
-      likes: 8, liked: false, reposts: 0, saved: false,
+      likes: 8, liked: false, reposts: 0, saved: false, views: [],
       comments: []
     },
     {
-      id: 'p4', name: 'SSS', handle: 'sss', initial: 'S', color: '#d00000',
-      place: 'Somewhere · right now', time: '1h',
+      id: 'p4', clientId: SEED_CLIENT, name: 'SSS', handle: 'sss', initial: 'S', color: '#d00000',
+      place: 'Somewhere · right now', time: '1h', createdAt: Date.now() - 3600000,
+      category: 'Campus', expiresAt: null,
       text: 'This is the point: somebody nearby knows something you need right now. Post what you know, tag where you are, and let the right person find it.',
-      likes: 42, liked: false, reposts: 7, saved: false,
+      likes: 42, liked: false, reposts: 7, saved: false, views: [],
       comments: [{ name: 'You', handle: 'you', text: 'Got it.', time: '40m' }]
     }
   ];
@@ -99,19 +155,24 @@
   ];
 
   let posts = load(POSTS_KEY, null);
-  if (!Array.isArray(posts)) { posts = seedPosts; save(POSTS_KEY, posts); }
+  if (!Array.isArray(posts)) { posts = seedPosts.slice(); save(POSTS_KEY, posts); }
   let dms = load(DMS_KEY, null);
   if (!Array.isArray(dms)) { dms = seedDms; save(DMS_KEY, dms); }
+  let notifications = load(NOTIF_KEY, []);
+  let seen = load(SEEN_KEY, {});
 
   const state = {
     view: 'home', tab: 'for', commentsPostId: null, chatId: null,
-    pendingPhoto: null, pendingVoice: null,
-    includeLocation: true
+    pendingPhoto: null, pendingVoice: null, includeLocation: true,
+    category: 'Study', expiry: '120', filter: 'All', showExpired: false,
+    query: '', loading: true, editingPostId: null,
+    dictationTarget: null, dictationBase: '', dictationLang: localStorage.getItem(LANG_KEY) || 'EN'
   };
 
   /* ---------------- helpers ---------------- */
   function toast(message) {
     const el = $('#toast');
+    if (!el) return;
     el.textContent = message;
     el.classList.remove('hidden');
     clearTimeout(toast._timer);
@@ -121,6 +182,38 @@
   function postById(id) { return posts.find((p) => p.id === id); }
   function convoById(id) { return dms.find((c) => c.id === id); }
   function countLabel(n) { return n > 0 ? String(n) : ''; }
+  function isMine(post) {
+    if (post.clientId && sync) return post.clientId === sync.clientId();
+    return post.handle === user.handle;
+  }
+  function expired(post) { return Boolean(post.expiresAt && Date.now() > post.expiresAt); }
+
+  function usefulFor(post) {
+    if (!post.expiresAt) return '';
+    const left = post.expiresAt - Date.now();
+    if (left <= 0) return 'expired';
+    const min = Math.round(left / 60000);
+    if (min < 60) return 'useful for ' + min + ' min';
+    const hrs = Math.round(min / 60);
+    if (hrs < 24) return 'useful for ' + hrs + ' h';
+    return 'useful for ' + Math.round(hrs / 24) + ' d';
+  }
+
+  function timeAgo(post) {
+    if (!post.createdAt) return post.time || 'now';
+    const diff = Date.now() - post.createdAt;
+    if (diff < 60000) return 'now';
+    if (diff < 3600000) return Math.floor(diff / 60000) + 'm';
+    if (diff < 86400000) return Math.floor(diff / 3600000) + 'h';
+    return Math.floor(diff / 86400000) + 'd';
+  }
+
+  function richText(text) {
+    let out = esc(text);
+    out = out.replace(/(^|\s)(#[a-zA-Z0-9_]+)/g, '$1<span class="tag">$2</span>');
+    out = out.replace(/(^|\s)(@[a-zA-Z0-9_.]+)/g, '$1<span class="tag">$2</span>');
+    return out;
+  }
 
   function postHTML(post) {
     const media = post.image
@@ -131,43 +224,149 @@
     const voice = post.voice
       ? `<div class="voice">${icon.mic}<audio controls src="${esc(post.voice)}"></audio></div>`
       : '';
+    const views = Array.isArray(post.views) ? post.views.length : 0;
+    const expiry = usefulFor(post);
+    const badges = [
+      post.category ? `<span class="post__badge">${esc(post.category)}</span>` : '',
+      expiry ? `<span class="post__badge post__badge--time ${expiry === 'expired' ? 'post__badge--expired' : ''}">${esc(expiry)}</span>` : ''
+    ].join('');
+    const own = isMine(post)
+      ? `<div class="post__own">
+           <button data-act="edit" data-id="${esc(post.id)}">Edit</button>
+           <button class="is-danger" data-act="delete" data-id="${esc(post.id)}">Delete</button>
+         </div>`
+      : '';
     return `
-      <article class="post" data-post-id="${esc(post.id)}">
+      <article class="post ${expired(post) ? 'is-expired' : ''}" data-post-id="${esc(post.id)}">
         <div class="avatar" style="${post.color ? `background:${esc(post.color)};color:#fff;border-color:${esc(post.color)}` : ''}">${esc(post.initial || post.name.slice(0, 1))}</div>
         <div class="post__body">
           <div class="post__meta">
             <span class="post__name">${esc(post.name)}</span>
             <span class="post__handle">@${esc(post.handle)}</span>
-            <span class="post__time">· ${esc(post.time)}</span>
+            <span class="post__time">· ${esc(timeAgo(post))}</span>
           </div>
           <div class="post__place">${icon.pin}<span>${esc(post.place)}</span></div>
-          <div class="post__text">${esc(post.text)}</div>
+          <div class="post__text">${richText(post.text)}</div>
+          ${badges ? `<div class="post__badges">${badges}</div>` : ''}
           ${media}${voice}
           <div class="post__actions">
             <button class="act" data-act="comment" data-id="${esc(post.id)}">${icon.comment}<span>${countLabel(post.comments.length)}</span></button>
-            <button class="act" data-act="repost" data-id="${esc(post.id)}">${icon.repost}<span>${countLabel(post.reposts)}</span></button>
+            <button class="act ${post.reposted ? 'is-on' : ''}" data-act="repost" data-id="${esc(post.id)}">${icon.repost}<span>${countLabel(post.reposts)}</span></button>
             <button class="act ${post.liked ? 'is-on' : ''}" data-act="like" data-id="${esc(post.id)}">${icon.heart}<span>${countLabel(post.likes)}</span></button>
             <button class="act" data-act="share" data-id="${esc(post.id)}">${icon.share}</button>
             <button class="act act--save ${post.saved ? 'is-on' : ''}" data-act="save" data-id="${esc(post.id)}">${icon.save}</button>
           </div>
+          <button class="post__viewed" data-act="viewers" data-id="${esc(post.id)}">${icon.eye}<span>Viewed by ${views}</span></button>
+          ${own}
         </div>
       </article>`;
   }
 
+  function filteredPosts() {
+    let list = posts.slice();
+    if (state.tab === 'near') {
+      list = list.filter((p) => /University|Library|Canteen|Dorm|Faculty|Lab|Atrium|m\b/.test(p.place));
+    }
+    if (state.filter !== 'All' && state.filter !== '__expired') {
+      list = list.filter((p) => p.category === state.filter);
+    }
+    if (!state.showExpired) list = list.filter((p) => !expired(p));
+    if (state.query) {
+      const q = state.query.toLowerCase();
+      list = list.filter((p) =>
+        String(p.text).toLowerCase().indexOf(q) >= 0 ||
+        String(p.place).toLowerCase().indexOf(q) >= 0 ||
+        String(p.name).toLowerCase().indexOf(q) >= 0 ||
+        String(p.category || '').toLowerCase().indexOf(q) >= 0);
+    }
+    return list;
+  }
+
   function renderFeed() {
-    const list = state.tab === 'near'
-      ? posts.filter((p) => /University|Library|Canteen|Dorm|Faculty|m\b/.test(p.place))
-      : posts;
+    const list = filteredPosts();
     const target = $('#feedList');
-    target.innerHTML = list.length ? list.map(postHTML).join('') : '<div class="empty">Nothing here yet. Be the first person to post what you know.</div>';
+    if (!target) return;
+    if (state.loading) {
+      target.innerHTML = '<div class="skeleton"><div class="skeleton__line skeleton__line--short"></div>' +
+        '<div class="skeleton__line"></div><div class="skeleton__line"></div></div>' +
+        '<div class="skeleton"><div class="skeleton__line skeleton__line--short"></div>' +
+        '<div class="skeleton__line"></div></div>';
+      return;
+    }
+    target.innerHTML = list.length
+      ? list.map(postHTML).join('')
+      : '<div class="empty">Nothing here yet. Be the first person to post what you know.</div>';
   }
 
   function renderProfile() {
-    const mine = posts.filter((p) => p.handle === USER.handle);
-    $('#statPosts').textContent = mine.length;
-    $('#profileFeed').innerHTML = mine.length
-      ? mine.map(postHTML).join('')
-      : '<div class="empty">Your posts will appear here.</div>';
+    const mine = posts.filter(isMine);
+    const stat = $('#statPosts');
+    if (stat) stat.textContent = mine.length;
+    const feed = $('#profileFeed');
+    if (feed) {
+      feed.innerHTML = mine.length
+        ? mine.map(postHTML).join('')
+        : '<div class="empty">Your posts will appear here.</div>';
+    }
+    const nameEl = $('.profilecard__name');
+    if (nameEl) nameEl.textContent = user.name;
+    const handleEl = $('.profilecard__handle');
+    if (handleEl) handleEl.textContent = '@' + user.handle + ' · President University';
+    const avatar = $('.profilecard .avatar--lg');
+    if (avatar) { avatar.textContent = user.initial; avatar.style.background = user.color; }
+  }
+
+  /* ---------------- status chip ---------------- */
+  function renderStatus() {
+    const chip = $('#statusChip');
+    const text = $('#statusText');
+    if (!chip || !text) return;
+    if (LIVE) {
+      chip.classList.add('is-live');
+      const n = sync.presence ? sync.presence() : 1;
+      text.textContent = 'Live · ' + n;
+    } else {
+      chip.classList.remove('is-live');
+      text.textContent = 'Local';
+    }
+    const hint = $('#connectionHint');
+    if (hint) {
+      hint.textContent = LIVE
+        ? 'Live mode. Posts, likes, comments, views and media are shared through Supabase. Bookmarks and messages stay on this device.'
+        : 'Local mode. Add Supabase keys in config.js to share the feed between devices. Bookmarks and messages stay on this device.';
+    }
+  }
+
+  /* ---------------- notifications ---------------- */
+  function unreadCount() {
+    return notifications.filter((n) => !n.read).length;
+  }
+  function renderNotifBadge() {
+    const badge = $('#notifBadge');
+    if (!badge) return;
+    const n = unreadCount();
+    badge.textContent = n > 9 ? '9+' : String(n);
+    badge.classList.toggle('hidden', n === 0);
+  }
+  function pushNotification(kind, text) {
+    notifications.unshift({ id: uid(), kind: kind, text: text, time: Date.now(), read: false });
+    notifications = notifications.slice(0, 60);
+    save(NOTIF_KEY, notifications);
+    renderNotifBadge();
+  }
+  function renderNotifications() {
+    const list = $('#notifList');
+    if (!list) return;
+    list.innerHTML = notifications.length
+      ? notifications.map((n) => `
+        <div class="notif ${n.read ? '' : 'is-unread'}">
+          <div class="avatar avatar--sm">${esc(n.kind === 'like' ? 'H' : n.kind === 'comment' ? 'C' : 'E')}</div>
+          <div class="notif__copy">
+            <div class="notif__text">${esc(n.text)}</div>
+            <div class="notif__time">${esc(new Date(n.time).toLocaleString())}</div>
+          </div>
+        </div>`).join('')
+      : '<div class="empty">No notifications yet. Likes, comments and views on your posts appear here.</div>';
   }
 
   /* ---------------- post actions ---------------- */
@@ -178,7 +377,7 @@
       return;
     }
     if (navigator.share) {
-      navigator.share({ title: 'SSS', text }).catch(() => {});
+      navigator.share({ title: 'SSS', text: text }).catch(() => {});
       return;
     }
     if (navigator.clipboard) {
@@ -186,6 +385,52 @@
     } else {
       toast('Sharing is not available here.');
     }
+  }
+
+  function persist() {
+    save(POSTS_KEY, posts);
+    renderFeed(); renderProfile();
+  }
+
+  function openViewers(id) {
+    const post = postById(id);
+    if (!post) return;
+    const list = Array.isArray(post.views) ? post.views : [];
+    const el = $('#viewersList');
+    el.innerHTML = list.length
+      ? list.map((v) => `
+        <div class="viewer">
+          <div class="avatar avatar--sm" style="background:${esc(v.color || '#6f6f6f')};color:#fff;border-color:${esc(v.color || '#6f6f6f')}">${esc((v.name || '?').charAt(0).toUpperCase())}</div>
+          <div class="viewer__copy">
+            <div class="viewer__name">${esc(v.name || 'Someone')}</div>
+            <div class="viewer__time">${esc(v.time || 'just now')}</div>
+          </div>
+        </div>`).join('')
+      : '<div class="empty">No views yet. A post counts as viewed after one second on screen.</div>';
+    $('#viewersModal').classList.remove('hidden');
+  }
+
+  function editPost(id) {
+    const post = postById(id);
+    if (!post) return;
+    state.editingPostId = id;
+    $('#composeText').value = post.text || '';
+    $('#composeCategory').value = post.category || 'Study';
+    $('#composeModal').classList.remove('hidden');
+    $('#composePost').textContent = 'Save';
+    updatePostButton();
+    setTimeout(() => $('#composeText').focus(), 120);
+  }
+
+  function deletePost(id) {
+    const post = postById(id);
+    if (!post) return;
+    if (!window.confirm('Delete this post?')) return;
+    posts = posts.filter((p) => p.id !== id);
+    save(POSTS_KEY, posts);
+    renderFeed(); renderProfile();
+    if (LIVE && sync) sync.deletePost(id).catch(() => {});
+    toast('Post deleted.');
   }
 
   document.addEventListener('click', (event) => {
@@ -197,37 +442,68 @@
       if (action === 'like') {
         post.liked = !post.liked;
         post.likes += post.liked ? 1 : -1;
-        save(POSTS_KEY, posts);
-        renderFeed(); renderProfile();
+        persist();
+        if (LIVE && sync) sync.toggleLike(post.id, post.liked).catch(() => toast('Could not reach the server.'));
+        if (!isMine(post)) pushNotification('like', post.name + ' liked your post.');
         return;
       }
       if (action === 'save') {
         post.saved = !post.saved;
-        save(POSTS_KEY, posts);
-        renderFeed(); renderProfile();
+        persist();
         toast(post.saved ? 'Saved.' : 'Removed from saved.');
         return;
       }
       if (action === 'repost') {
-        post.reposts += 1;
-        save(POSTS_KEY, posts);
-        renderFeed(); renderProfile();
-        toast('Reposted to your followers.');
+        post.reposted = !post.reposted;
+        post.reposts += post.reposted ? 1 : -1;
+        persist();
+        if (LIVE && sync) sync.repost(post.id, post.reposted).catch(() => {});
+        toast(post.reposted ? 'Reposted to your followers.' : 'Repost removed.');
         return;
       }
-      if (action === 'comment') {
-        openComments(post.id);
-        return;
-      }
-      if (action === 'share') {
-        sharePost(post);
-        return;
-      }
+      if (action === 'comment') { openComments(post.id); return; }
+      if (action === 'share') { sharePost(post); return; }
+      if (action === 'viewers') { openViewers(post.id); return; }
+      if (action === 'edit') { editPost(post.id); return; }
+      if (action === 'delete') { deletePost(post.id); return; }
     }
 
     const convo = event.target.closest('[data-convo]');
     if (convo) openChat(convo.dataset.convo);
   });
+
+  /* ---------------- viewed-by (IntersectionObserver) ---------------- */
+  let viewObserver = null;
+  function markViewed(post) {
+    if (!post || !post.id) return;
+    if (isMine(post)) return;
+    const key = post.id;
+    if (seen[key]) return;
+    seen[key] = Date.now();
+    save(SEEN_KEY, seen);
+    const me = sync ? sync.clientId() : 'local';
+    post.views = Array.isArray(post.views) ? post.views : [];
+    if (!post.views.some((v) => v.clientId === me)) {
+      post.views.push({ clientId: me, name: user.name, color: user.color, time: 'just now' });
+      save(POSTS_KEY, posts);
+    }
+    if (LIVE && sync) sync.markViewed(post.id).catch(() => {});
+  }
+
+  function observeViews() {
+    if (!('IntersectionObserver' in window)) return;
+    if (viewObserver) viewObserver.disconnect();
+    viewObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.intersectionRatio >= 0.6) {
+          const id = entry.target.getAttribute('data-post-id');
+          const post = postById(id);
+          setTimeout(() => markViewed(post), 900);
+        }
+      });
+    }, { threshold: [0.6] });
+    $$('.post[data-post-id]').forEach((el) => viewObserver.observe(el));
+  }
 
   /* ---------------- comments ---------------- */
   function openComments(id) {
@@ -257,23 +533,27 @@
     const text = input.value.trim();
     if (!text || !state.commentsPostId) return;
     const post = postById(state.commentsPostId);
-    post.comments.push({ name: USER.name, handle: USER.handle, text, time: 'now' });
+    post.comments.push({ name: user.name, handle: user.handle, text: text, time: 'now' });
     input.value = '';
     save(POSTS_KEY, posts);
     renderComments(); renderFeed(); renderProfile();
+    if (LIVE && sync) sync.addComment(post.id, text).catch(() => toast('Could not reach the server.'));
+    if (!isMine(post)) pushNotification('comment', post.name + ' commented on your post.');
   }
 
   /* ---------------- compose ---------------- */
   function openCompose() {
     state.pendingPhoto = null;
     state.pendingVoice = null;
+    state.editingPostId = null;
     state.includeLocation = true;
     $('#composeText').value = '';
+    $('#composePost').textContent = 'Post';
     $('#composePhotoPreview').classList.add('hidden');
     $('#composePhotoPreview').innerHTML = '';
     $('#composeVoicePreview').classList.add('hidden');
     $('#composeVoicePreview').innerHTML = '';
-    $('#locationLabel').textContent = USER.place;
+    $('#locationLabel').textContent = user.place;
     $('#locationBtn').classList.add('is-on');
     updatePostButton();
     $('#composeModal').classList.remove('hidden');
@@ -282,7 +562,10 @@
 
   function closeCompose() {
     $('#composeModal').classList.add('hidden');
+    state.editingPostId = null;
+    $('#composePost').textContent = 'Post';
     if (recorder && recorder.state === 'recording') stopRecording();
+    stopDictation();
   }
 
   function updatePostButton() {
@@ -290,16 +573,46 @@
     $('#composePost').disabled = !(hasText || state.pendingPhoto || state.pendingVoice);
   }
 
+  function expiryFromSelection(value) {
+    if (!value || value === '0') return null;
+    if (value === 'today') {
+      const end = new Date();
+      end.setHours(23, 59, 0, 0);
+      return end.getTime();
+    }
+    return Date.now() + Number(value) * 60000;
+  }
+
   function createPost() {
     const text = $('#composeText').value.trim();
     if (!text && !state.pendingPhoto && !state.pendingVoice) return;
+
+    if (state.editingPostId) {
+      const post = postById(state.editingPostId);
+      if (post) {
+        post.text = text;
+        post.category = $('#composeCategory').value;
+        save(POSTS_KEY, posts);
+        if (LIVE && sync) sync.updatePost(post.id, text).catch(() => {});
+      }
+      closeCompose();
+      renderFeed(); renderProfile();
+      toast('Post updated.');
+      return;
+    }
+
     const post = {
-      id: uid(), name: USER.name, handle: USER.handle, initial: USER.initial, color: '#d00000',
-      place: state.includeLocation ? `${USER.place} · right now` : 'Somewhere · right now',
-      time: 'now', text: text || (state.pendingPhoto ? 'Photo' : 'Voice note'),
+      id: uid(),
+      clientId: sync ? sync.clientId() : 'local',
+      name: user.name, handle: user.handle, initial: user.initial, color: user.color,
+      place: state.includeLocation ? user.place + ' · right now' : 'Somewhere · right now',
+      time: 'now', createdAt: Date.now(),
+      category: $('#composeCategory').value || 'Study',
+      expiresAt: expiryFromSelection($('#composeExpiry').value),
+      text: text || (state.pendingPhoto ? 'Photo' : 'Voice note'),
       image: state.pendingPhoto || null,
       voice: state.pendingVoice || null,
-      likes: 0, liked: false, reposts: 0, saved: false, comments: []
+      likes: 0, liked: false, reposts: 0, reposted: false, saved: false, views: [], comments: []
     };
     posts.unshift(post);
     save(POSTS_KEY, posts);
@@ -308,6 +621,15 @@
     showView('home');
     renderFeed(); renderProfile();
     toast('Posted to SSS.');
+    if (LIVE && sync) {
+      sync.createPost(post).then((row) => {
+        if (row && row.id) {
+          const i = posts.findIndex((p) => p.id === post.id);
+          if (i >= 0) posts[i].id = row.id;
+          save(POSTS_KEY, posts);
+        }
+      }).catch(() => toast('Saved on this device. It will sync when the server is reachable.'));
+    }
   }
 
   /* ---------------- photo ---------------- */
@@ -383,6 +705,7 @@
       stopRecording();
       return;
     }
+    if (state.dictationTarget) stopDictation();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
       toast('Voice recording is not available here.');
       return;
@@ -437,6 +760,86 @@
     if (recorder && recorder.state === 'recording') recorder.stop();
   }
 
+  /* ---------------- speech to text ---------------- */
+  function dictationInput(target) {
+    if (target === 'compose') return $('#composeText');
+    if (target === 'comment') return $('#commentInput');
+    if (target === 'chat') return $('#chatInput');
+    return null;
+  }
+  function dictationButton(target) {
+    if (target === 'compose') return $('#composeDictate');
+    if (target === 'comment') return $('#commentDictate');
+    if (target === 'chat') return $('#chatDictate');
+    return null;
+  }
+
+  function setDictationUI(target, listening) {
+    const btn = dictationButton(target);
+    if (!btn) return;
+    btn.classList.toggle('is-listening', listening);
+    const label = btn.lastChild;
+    if (label && label.nodeType === 3) label.textContent = listening ? ' Listening…' : ' Dictate';
+  }
+
+  function startDictation(target) {
+    if (recorder && recorder.state === 'recording') stopRecording();
+    if (!window.SssNative || typeof window.SssNative.startSpeech !== 'function') {
+      toast('Dictation needs the Android app. In a browser, type instead.');
+      return;
+    }
+    const input = dictationInput(target);
+    state.dictationTarget = target;
+    state.dictationBase = input ? input.value : '';
+    setDictationUI(target, true);
+    const tag = state.dictationLang === 'ID' ? 'id-ID' : 'en-US';
+    try { window.SssNative.startSpeech(tag); }
+    catch (e) {
+      toast('Speech recognition is not available.');
+      setDictationUI(target, false);
+      state.dictationTarget = null;
+    }
+  }
+
+  function stopDictation() {
+    if (!state.dictationTarget) return;
+    const target = state.dictationTarget;
+    state.dictationTarget = null;
+    setDictationUI(target, false);
+    if (window.SssNative && typeof window.SssNative.stopSpeech === 'function') {
+      try { window.SssNative.stopSpeech(); } catch (e) {}
+    }
+  }
+
+  function applyDictation(text, isFinal) {
+    if (!state.dictationTarget) return;
+    const input = dictationInput(state.dictationTarget);
+    if (!input) return;
+    const base = state.dictationBase || '';
+    input.value = (base ? base + ' ' : '') + text;
+    input.dispatchEvent(new Event('input'));
+    if (isFinal) {
+      state.dictationBase = input.value;
+      if (state.dictationTarget === 'compose') updatePostButton();
+    }
+  }
+
+  window.SssSpeech = {
+    onPartial(text) { applyDictation(text, false); },
+    onResult(text) { applyDictation(text, true); },
+    onError(code, message) {
+      const target = state.dictationTarget;
+      state.dictationTarget = null;
+      if (target) setDictationUI(target, false);
+      toast(message || ('Speech error ' + code));
+    },
+    onEnd() {
+      const target = state.dictationTarget;
+      state.dictationTarget = null;
+      if (target) setDictationUI(target, false);
+    }
+  };
+
   /* ---------------- chat ---------------- */
   function openChat(id) {
     const convo = convoById(id);
@@ -471,7 +874,7 @@
   function sendChat(payload) {
     const convo = convoById(state.chatId);
     if (!convo) return;
-    convo.messages.push({ from: 'me', ...payload, time: now() });
+    convo.messages.push(Object.assign({ from: 'me', time: now() }, payload));
     save(DMS_KEY, dms);
     renderChat();
     renderConvos();
@@ -490,7 +893,7 @@
     const text = input.value.trim();
     if (!text) return;
     input.value = '';
-    sendChat({ type: 'text', text });
+    sendChat({ type: 'text', text: text });
   }
 
   function renderConvos() {
@@ -522,16 +925,16 @@
     { name: 'Mira Larasati', handle: '@miraa', initial: 'M', color: '#b7791f', note: 'Dorm B noticeboard' }
   ];
 
-  function renderExplore(query = '') {
-    const q = query.toLowerCase().trim();
-    const list = trends.filter((t) => !q || t.tag.toLowerCase().includes(q) || t.meta.toLowerCase().includes(q));
+  function renderExplore(query) {
+    const q = String(query || '').toLowerCase().trim();
+    const list = trends.filter((t) => !q || t.tag.toLowerCase().indexOf(q) >= 0 || t.meta.toLowerCase().indexOf(q) >= 0);
     $('#trendList').innerHTML = list.length ? list.map((t) => `
       <button class="trend" data-trend="${esc(t.tag)}">
         <div class="trend__label">Trending near you</div>
         <div class="trend__tag">${esc(t.tag)}</div>
         <div class="trend__meta">${esc(t.meta)}</div>
       </button>`).join('') : '<div class="empty">No trends match that search.</div>';
-    const ppl = people.filter((p) => !q || p.name.toLowerCase().includes(q) || p.handle.toLowerCase().includes(q));
+    const ppl = people.filter((p) => !q || p.name.toLowerCase().indexOf(q) >= 0 || p.handle.toLowerCase().indexOf(q) >= 0);
     $('#peopleList').innerHTML = ppl.length ? ppl.map((p) => `
       <div class="person">
         <div class="avatar" style="background:${esc(p.color)};color:#fff;border-color:${esc(p.color)}">${esc(p.initial)}</div>
@@ -548,18 +951,47 @@
     Object.entries(views).forEach(([key, sel]) => $(sel).classList.toggle('hidden', key !== name));
     $('#feedHead').classList.toggle('hidden', name !== 'home');
     $$('.navbtn[data-nav]').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.nav === name || (name === 'chat' && btn.dataset.nav === 'messages')));
-    if (name === 'home') { renderFeed(); }
+    if (name === 'home') { renderFeed(); observeViews(); }
     if (name === 'messages') renderConvos();
     if (name === 'profile') renderProfile();
     if (name === 'explore') renderExplore($('#exploreSearch').value);
     window.scrollTo(0, 0);
   }
 
+  /* ---------------- settings UI ---------------- */
+  function syncSettingsUI() {
+    const theme = currentTheme();
+    const accent = currentAccent();
+    $$('#themeSeg button').forEach((b) => b.classList.toggle('is-on', b.dataset.theme === theme));
+    $$('#accentSwatches .swatch').forEach((b) => b.classList.toggle('is-on', b.dataset.accent === accent));
+    const nameInput = $('#settingsName');
+    if (nameInput && document.activeElement !== nameInput) nameInput.value = user.name;
+    renderStatus();
+  }
+
+  /* ---------------- realtime wiring ---------------- */
+  function refreshFromSync() {
+    if (!LIVE || !sync) return;
+    sync.fetchFeed().then((rows) => {
+      if (Array.isArray(rows) && rows.length) {
+        posts = rows.map((row) => {
+          const local = posts.find((p) => p.id === row.id);
+          return local ? Object.assign({}, row, { saved: local.saved }) : row;
+        });
+        save(POSTS_KEY, posts);
+        renderFeed(); renderProfile(); observeViews();
+        if (state.view === 'home' && window.scrollY > 220) {
+          $('#newPill').classList.remove('hidden');
+        }
+      }
+    }).catch(() => {});
+  }
+
   /* ---------------- events ---------------- */
   $$('#tabs .tab').forEach((tab) => tab.addEventListener('click', () => {
     state.tab = tab.dataset.tab;
     $$('#tabs .tab').forEach((t) => t.classList.toggle('is-active', t === tab));
-    renderFeed();
+    renderFeed(); observeViews();
   }));
 
   $$('.navbtn[data-nav]').forEach((btn) => btn.addEventListener('click', () => {
@@ -571,6 +1003,22 @@
   $('#composePost').addEventListener('click', createPost);
   $('#composeText').addEventListener('input', updatePostButton);
 
+  $('#feedFilters').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-filter]');
+    if (!chip) return;
+    const value = chip.dataset.filter;
+    if (value === '__expired') {
+      state.showExpired = !state.showExpired;
+      chip.classList.toggle('is-on', state.showExpired);
+    } else {
+      state.filter = value;
+      $$('#feedFilters .filterchip').forEach((c) => {
+        if (c.dataset.filter !== '__expired') c.classList.toggle('is-on', c === chip);
+      });
+    }
+    renderFeed(); observeViews();
+  });
+
   $('#photoBtn').addEventListener('click', () => $('#photoInput').click());
   $('#photoInput').addEventListener('change', (e) => {
     handlePhotoFile(e.target.files[0], 'post');
@@ -581,19 +1029,34 @@
   $('#locationBtn').addEventListener('click', () => {
     state.includeLocation = !state.includeLocation;
     $('#locationBtn').classList.toggle('is-on', state.includeLocation);
-    $('#locationLabel').textContent = state.includeLocation ? USER.place : 'Add location';
+    $('#locationLabel').textContent = state.includeLocation ? user.place : 'Add location';
   });
+
+  $('#composeDictate').addEventListener('click', () => {
+    if (state.dictationTarget === 'compose') stopDictation();
+    else startDictation('compose');
+  });
+  $('#composeLang').addEventListener('click', () => {
+    state.dictationLang = state.dictationLang === 'EN' ? 'ID' : 'EN';
+    localStorage.setItem(LANG_KEY, state.dictationLang);
+    $('#composeLang').textContent = state.dictationLang;
+    toast(state.dictationLang === 'ID' ? 'Dictation: Bahasa Indonesia' : 'Dictation: English');
+  });
+  $('#composeLang').textContent = state.dictationLang;
 
   $('#commentsClose').addEventListener('click', () => $('#commentsModal').classList.add('hidden'));
   $('#commentSend').addEventListener('click', addComment);
   $('#commentInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') addComment(); });
+  $('#commentDictate').addEventListener('click', () => {
+    if (state.dictationTarget === 'comment') stopDictation();
+    else startDictation('comment');
+  });
 
-  [ '#composeModal', '#commentsModal' ].forEach((sel) => {
+  [ '#composeModal', '#commentsModal', '#settingsModal', '#viewersModal', '#notifModal' ].forEach((sel) => {
     $(sel).addEventListener('click', (e) => {
-      if (e.target === $(sel)) {
-        if (sel === '#commentsModal') $(sel).classList.add('hidden');
-        else closeCompose();
-      }
+      if (e.target !== $(sel)) return;
+      if (sel === '#composeModal') closeCompose();
+      else $(sel).classList.add('hidden');
     });
   });
 
@@ -601,6 +1064,10 @@
   $('#chatSend').addEventListener('click', sendChatText);
   $('#chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChatText(); });
   $('#chatMic').addEventListener('click', () => toggleRecording('chat'));
+  $('#chatDictate').addEventListener('click', () => {
+    if (state.dictationTarget === 'chat') stopDictation();
+    else startDictation('chat');
+  });
   $('#chatPhotoBtn').addEventListener('click', () => $('#chatPhotoInput').click());
   $('#chatPhotoInput').addEventListener('change', (e) => {
     handlePhotoFile(e.target.files[0], 'chat');
@@ -608,7 +1075,39 @@
   });
 
   $('#newMessageBtn').addEventListener('click', () => { showView('explore'); toast('Pick someone who knows something nearby.'); });
-  $('#editProfileBtn').addEventListener('click', () => toast('Profile editing is coming next.'));
+  $('#editProfileBtn').addEventListener('click', () => { syncSettingsUI(); $('#settingsModal').classList.remove('hidden'); });
+
+  $('#settingsBtn').addEventListener('click', () => { syncSettingsUI(); $('#settingsModal').classList.remove('hidden'); });
+  $('#settingsClose').addEventListener('click', () => $('#settingsModal').classList.add('hidden'));
+  $('#themeSeg').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-theme]');
+    if (btn) setTheme(btn.dataset.theme);
+  });
+  $('#accentSwatches').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-accent]');
+    if (btn) setAccent(btn.dataset.accent);
+  });
+  $('#settingsName').addEventListener('change', (e) => {
+    user.name = e.target.value.trim() || 'You';
+    if (sync) sync.setProfile(user.name, user.color);
+    renderProfile();
+    toast('Name saved.');
+  });
+
+  $('#viewersClose').addEventListener('click', () => $('#viewersModal').classList.add('hidden'));
+  $('#notifBtn').addEventListener('click', () => {
+    notifications = notifications.map((n) => Object.assign({}, n, { read: true }));
+    save(NOTIF_KEY, notifications);
+    renderNotifBadge();
+    renderNotifications();
+    $('#notifModal').classList.remove('hidden');
+  });
+  $('#notifClose').addEventListener('click', () => $('#notifModal').classList.add('hidden'));
+  $('#notifClear').addEventListener('click', () => {
+    notifications = [];
+    save(NOTIF_KEY, notifications);
+    renderNotifBadge(); renderNotifications();
+  });
 
   $('#searchBtn').addEventListener('click', () => { showView('explore'); setTimeout(() => $('#exploreSearch').focus(), 120); });
   $('#exploreSearch').addEventListener('input', (e) => renderExplore(e.target.value));
@@ -625,6 +1124,11 @@
     btn.classList.toggle('is-following', btn.textContent === 'Following');
   });
 
+  $('#newPill').addEventListener('click', () => {
+    $('#newPill').classList.add('hidden');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
   /* ---------------- native shortcuts ---------------- */
   window.SssRoute = function (route) {
     route = String(route || '').toLowerCase();
@@ -635,9 +1139,34 @@
   };
 
   /* ---------------- boot ---------------- */
+  applyTheme(currentTheme());
+  document.documentElement.setAttribute('data-accent', currentAccent());
+  if (sync) {
+    try { sync.init(); } catch (e) {}
+    if (LIVE) sync.subscribe(() => refreshFromSync(), () => renderStatus());
+  }
   renderFeed();
   renderConvos();
-  renderExplore();
+  renderExplore('');
   renderProfile();
+  renderStatus();
+  renderNotifBadge();
   showView('home');
+
+  setTimeout(() => {
+    state.loading = false;
+    renderFeed();
+    observeViews();
+  }, 260);
+
+  if (LIVE) refreshFromSync();
+
+  setInterval(() => { if (state.view === 'home') renderFeed(); }, 60000);
+
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const listener = () => { if (currentTheme() === 'system') applyTheme('system'); };
+    if (mq.addEventListener) mq.addEventListener('change', listener);
+    else if (mq.addListener) mq.addListener(listener);
+  }
 })();

@@ -17,4 +17,10 @@ local.properties
 # Build output and local-only files
 *.apk
 .idea/
+.gradle/
+**/build/
+.kotlin/
 server/node_modules/
+config.local.*
+*.jks
+*.keystore
