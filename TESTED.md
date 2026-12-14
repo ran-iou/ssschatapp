@@ -36,6 +36,10 @@ Everything below was executed on the device through the WebView debugging socket
 19. Back from a chat returns to Messages; the next Back leaves the app.
 20. Dictation reports "Speech recognition is not available on this device" on
     this image (no Google speech service) instead of failing.
+21. Nearby map opens from the "Map" pill, renders OpenStreetMap tiles, shows one
+    pin per tagged post and lists them; tapping a row jumps to the post.
+22. A fresh install (pm clear) rebuilds the sample content: four posts, three
+    photos and one voice note, all readable from bundled assets.
 
 ## Fixed because of this pass
 

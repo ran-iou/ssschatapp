@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>SSS — Somebody, Somewhere, Something</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <script>
   (function () {
     try {
@@ -52,10 +53,11 @@
       <button class="tab is-active" data-tab="for">For you</button>
       <button class="tab" data-tab="near">Nearby</button>
     </div>
-    <div class="locline">
+    <button class="locline" id="mapBtn" type="button">
       <svg viewBox="0 0 24 24"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"></path><circle cx="12" cy="10" r="2.4"></circle></svg>
       <span>President University · right now</span>
-    </div>
+      <span class="locline__cta">Map</span>
+    </button>
     <div class="filters" id="feedFilters">
       <button class="filterchip is-on" data-filter="All">All</button>
       <button class="filterchip" data-filter="Study">Study</button>
@@ -320,6 +322,21 @@
 
 <button class="newpill hidden" id="newPill">New posts</button>
 
+<!-- Nearby map -->
+<div class="modal hidden" id="mapModal">
+  <div class="sheet sheet--tall">
+    <div class="sheet__handle"></div>
+    <div class="sheet__head">
+      <button class="textbtn" id="mapClose">Close</button>
+      <div class="sheet__title">Nearby map</div>
+      <span style="width:44px"></span>
+    </div>
+    <div id="mapCanvas" class="map"></div>
+    <div class="map__hint" id="mapHint">Pins are posts tagged with a place. Tiles need internet.</div>
+    <div class="map__list" id="mapList"></div>
+  </div>
+</div>
+
 <!-- Confirm (replaces window.confirm, which never returns in a WebView) -->
 <div class="modal hidden" id="confirmModal">
   <div class="sheet">
@@ -337,6 +354,7 @@
 </div>
 
 <script src="config.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
 <script>
 /* Load the Supabase client only when keys are present. The bundled UMD build
    uses syntax that Android 11's WebView (Chromium 83) cannot parse, so in Local

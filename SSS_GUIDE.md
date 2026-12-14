@@ -17,6 +17,10 @@ something you need, right now.**
 ### Feed and posting
 - For you / Nearby tabs.
 - Category chips: Study, Food, Help, Lost and found, Events, Campus.
+- Nearby map sheet: OpenStreetMap tiles, one pin per tagged post, and a list that
+  jumps to the post. Tiles need internet; pins and the list do not.
+- Sample content ships with three bundled photos and one bundled voice note, so
+  photo and voice posts can be demonstrated without recording anything.
 - Right-time posts: useful for 30 minutes, 2 hours, today, or no limit.
   A countdown appears on the post; expired posts fade and are hidden unless
   "Show expired" is on.
@@ -96,19 +100,20 @@ The chip says `Local`. Everything below runs on one phone and needs no network.
 
 1. Open the app; the feed shows the sample posts with category and useful-for
    badges. Point at the `Local` chip.
-2. Tap `Study`; only the study post remains. Tap `All`.
-3. Open Compose; type a post, choose `Food` and `Useful 30m`, keep the location
+2. Tap the `Map` pill next to the location; pins show where each post is.
+3. Tap `Study`; only the study post remains. Tap `All`.
+4. Open Compose; type a post, choose `Food` and `Useful 30m`, keep the location
    tag, and post it. The post appears at the top with both badges.
-4. Wait a second on another post: `Viewed by` goes to 1. Tap the line to show
+5. Wait a second on another post: `Viewed by` goes to 1. Tap the line to show
    the viewer list.
-5. Like a post and add a comment. Open Messages and send a message.
-6. Open Settings; switch to Dark, then choose the Teal accent. Close and reopen
+6. Like a post and add a comment. Open Messages and send a message.
+7. Open Settings; switch to Dark, then choose the Teal accent. Close and reopen
    the app to show the choice survived.
-7. Open Compose and tap Dictate: on a phone with Google speech it types as you
+8. Open Compose and tap Dictate: on a phone with Google speech it types as you
    speak; on an emulator without it, the toast explains why.
-8. Delete your test post; the app asks first, then removes it.
-9. Explain the Live mode path: paste the two Supabase values in `config.js`,
-   rebuild, and two phones share the same feed (`Live · 2`).
+9. Delete your test post; the app asks first, then removes it.
+10. Explain the Live mode path: paste the two Supabase values in `config.js`,
+    rebuild, and two phones share the same feed (`Live · 2`).
 
 ### With Supabase (Live mode, after the keys are added)
 

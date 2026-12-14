@@ -22,6 +22,8 @@
 
   const ACCENTS = ['red', 'teal', 'indigo', 'amber', 'forest', 'graphite'];
   const SEED_CLIENT = 'seed';
+  // Campus centre — used for the map and for new posts until device GPS is wired.
+  const ME = { lat: -6.2861, lng: 107.1712 };
 
   const user = {
     get name() { return localStorage.getItem(USER_KEY) || 'You'; },
@@ -96,6 +98,8 @@
       place: 'Canteen · 2nd floor · 120 m', time: '2m', createdAt: Date.now() - 120000,
       category: 'Food', expiresAt: Date.now() + 7200000,
       text: 'The good iced tea is back at the 2nd floor canteen. If you were waiting for a sign, this is it.',
+      image: 'media/tea.jpg', voice: 'media/voice-tea.mp3',
+      lat: -6.2856, lng: 107.1706,
       visual: 'linear-gradient(135deg,#d00000,#ff8a5c)', visualLabel: 'Canteen, 2nd floor · just now',
       likes: 24, liked: false, reposts: 3, saved: false, views: [],
       comments: [
@@ -108,6 +112,8 @@
       place: 'Library · 3rd floor · 300 m', time: '12m', createdAt: Date.now() - 720000,
       category: 'Study', expiresAt: Date.now() + 14400000,
       text: 'Quiet floor is actually quiet today. Third row by the window is free — bring your charger.',
+      image: 'media/desk.jpg',
+      lat: -6.2863, lng: 107.1715,
       likes: 11, liked: false, reposts: 1, saved: false, views: [],
       comments: [{ name: 'Ayu', handle: 'ayu.p', text: 'Claiming that seat after class.', time: '8m' }]
     },
@@ -116,6 +122,7 @@
       place: 'Dorm B · lobby · 450 m', time: '28m', createdAt: Date.now() - 1680000,
       category: 'Lost and found', expiresAt: Date.now() + 86400000,
       text: 'Someone left a black umbrella in the lobby. It is on the bench near the lift — I gave it to security.',
+      lat: -6.2870, lng: 107.1722,
       visual: 'linear-gradient(135deg,#1f2937,#6b7280)', visualLabel: 'Dorm B lobby · a few minutes ago',
       likes: 8, liked: false, reposts: 0, saved: false, views: [],
       comments: []
@@ -125,6 +132,8 @@
       place: 'Somewhere · right now', time: '1h', createdAt: Date.now() - 3600000,
       category: 'Campus', expiresAt: null,
       text: 'This is the point: somebody nearby knows something you need right now. Post what you know, tag where you are, and let the right person find it.',
+      image: 'media/campus.jpg',
+      lat: -6.2859, lng: 107.1719,
       likes: 42, liked: false, reposts: 7, saved: false, views: [],
       comments: [{ name: 'You', handle: 'you', text: 'Got it.', time: '40m' }]
     }
@@ -157,14 +166,23 @@
   let posts = load(POSTS_KEY, null);
   if (!Array.isArray(posts)) { posts = seedPosts.slice(); save(POSTS_KEY, posts); }
   else {
-    // Older builds saved the sample posts without their category, which made the
-    // category chips return nothing. Restore it from the seed on first launch.
+    // Older builds saved the sample posts without their category, photo, voice
+    // note or coordinates. Restore anything the seed has and the stored copy
+    // lost, so an upgraded install looks like a fresh one.
     let repaired = false;
     posts = posts.map((p) => {
       const seed = seedPosts.find((s) => s.id === p.id);
-      if (!seed || p.category) return p;
+      if (!seed) return p;
+      const patch = {};
+      ['category', 'expiresAt', 'image', 'voice', 'lat', 'lng'].forEach((k) => {
+        if (p[k] == null && seed[k] != null) patch[k] = seed[k];
+      });
+      // Sample posts keep a rolling useful-for window so a demo tomorrow still
+      // shows badges instead of an empty, expired feed.
+      if (p.clientId === SEED_CLIENT && seed.expiresAt) patch.expiresAt = seed.expiresAt;
+      if (!Object.keys(patch).length) return p;
       repaired = true;
-      return Object.assign({}, p, { category: seed.category, expiresAt: p.expiresAt || seed.expiresAt });
+      return Object.assign({}, p, patch);
     });
     if (repaired) save(POSTS_KEY, posts);
   }
@@ -427,6 +445,84 @@
     $('#viewersModal').classList.remove('hidden');
   }
 
+  /* ---------------- nearby map ---------------- */
+  let mapInstance = null;
+  let mapMarkers = [];
+
+  function openMap() {
+    $('#mapModal').classList.remove('hidden');
+    renderMapList();
+    setTimeout(initMap, 80);
+  }
+
+  function initMap() {
+    if (!window.L) {
+      $('#mapHint').textContent = 'The map library did not load.';
+      return;
+    }
+    if (!mapInstance) {
+      mapInstance = L.map('mapCanvas', { zoomControl: true, attributionControl: true })
+        .setView([ME.lat, ME.lng], 16);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(mapInstance);
+      L.circleMarker([ME.lat, ME.lng], { radius: 7, color: accentHex(), weight: 3, fillColor: accentHex(), fillOpacity: 0.9 })
+        .addTo(mapInstance).bindPopup('You are here');
+    }
+    mapInstance.invalidateSize();
+    drawMapPins();
+  }
+
+  function accentHex() {
+    const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+    return v || '#d00000';
+  }
+
+  function drawMapPins() {
+    if (!mapInstance) return;
+    mapMarkers.forEach((m) => mapInstance.removeLayer(m));
+    mapMarkers = posts.filter((p) => p.lat && p.lng).map((p) => {
+      const marker = L.marker([p.lat, p.lng]).addTo(mapInstance);
+      marker.bindPopup(
+        '<b>' + esc(p.name) + '</b><br>' + esc(p.place) + '<br>' + esc(String(p.text || '').slice(0, 90)) +
+        '<br><a href="#" data-jump="' + esc(p.id) + '">Show post</a>'
+      );
+      return marker;
+    });
+  }
+
+  function renderMapList() {
+    const list = posts.filter((p) => p.lat && p.lng);
+    const el = $('#mapList');
+    el.innerHTML = list.length
+      ? list.map((p) => `
+        <button class="maplist__row" data-jump="${esc(p.id)}">
+          <span class="avatar avatar--sm" style="background:${esc(p.color || '#6f6f6f')};color:#fff;border-color:${esc(p.color || '#6f6f6f')}">${esc((p.name || '?').charAt(0).toUpperCase())}</span>
+          <span class="maplist__copy">
+            <span class="maplist__name">${esc(p.name)}</span>
+            <span class="maplist__place">${esc(p.place)}</span>
+          </span>
+        </button>`).join('')
+      : '<div class="empty">No posts carry a place yet.</div>';
+  }
+
+  function jumpToPost(id) {
+    $('#mapModal').classList.add('hidden');
+    const card = document.querySelector('.post[data-post-id="' + id + '"]');
+    if (card) {
+      card.scrollIntoView({ block: 'center' });
+      card.classList.add('post--flash');
+      setTimeout(() => card.classList.remove('post--flash'), 1400);
+    } else {
+      showView('home');
+      setTimeout(() => {
+        const again = document.querySelector('.post[data-post-id="' + id + '"]');
+        if (again) { again.scrollIntoView({ block: 'center' }); again.classList.add('post--flash'); }
+      }, 120);
+    }
+  }
+
   function editPost(id) {
     const post = postById(id);
     if (!post) return;
@@ -488,6 +584,9 @@
 
     const convo = event.target.closest('[data-convo]');
     if (convo) openChat(convo.dataset.convo);
+
+    const jump = event.target.closest('[data-jump]');
+    if (jump) { event.preventDefault(); jumpToPost(jump.dataset.jump); }
   });
 
   /* ---------------- confirm sheet ---------------- */
@@ -651,6 +750,8 @@
       text: text || (state.pendingPhoto ? 'Photo' : 'Voice note'),
       image: state.pendingPhoto || null,
       voice: state.pendingVoice || null,
+      lat: ME.lat + (Math.random() - 0.5) * 0.0006,
+      lng: ME.lng + (Math.random() - 0.5) * 0.0006,
       likes: 0, liked: false, reposts: 0, reposted: false, saved: false, views: [], comments: []
     };
     posts.unshift(post);
@@ -1134,6 +1235,11 @@
   });
 
   $('#viewersClose').addEventListener('click', () => $('#viewersModal').classList.add('hidden'));
+  $('#mapBtn').addEventListener('click', openMap);
+  $('#mapClose').addEventListener('click', () => $('#mapModal').classList.add('hidden'));
+  $('#mapModal').addEventListener('click', (e) => {
+    if (e.target === $('#mapModal')) $('#mapModal').classList.add('hidden');
+  });
   $('#confirmCancel').addEventListener('click', closeConfirm);
   $('#confirmOk').addEventListener('click', () => {
     const run = confirmHandler;
