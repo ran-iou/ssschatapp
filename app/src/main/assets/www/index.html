@@ -320,8 +320,33 @@
 
 <button class="newpill hidden" id="newPill">New posts</button>
 
+<!-- Confirm (replaces window.confirm, which never returns in a WebView) -->
+<div class="modal hidden" id="confirmModal">
+  <div class="sheet">
+    <div class="sheet__handle"></div>
+    <div class="sheet__head">
+      <button class="textbtn" id="confirmCancel">Cancel</button>
+      <div class="sheet__title" id="confirmTitle">Delete post</div>
+      <span style="width:44px"></span>
+    </div>
+    <div class="setting" style="border-bottom:0">
+      <div class="setting__hint" id="confirmBody">This cannot be undone.</div>
+      <button class="btn btn--danger" id="confirmOk" style="margin-top:14px">Delete</button>
+    </div>
+  </div>
+</div>
+
 <script src="config.js"></script>
-<script src="vendor/supabase.js"></script>
+<script>
+/* Load the Supabase client only when keys are present. The bundled UMD build
+   uses syntax that Android 11's WebView (Chromium 83) cannot parse, so in Local
+   mode we skip it: the console stays clean and startup stays fast. */
+(function () {
+  var cfg = window.SSS_CONFIG || {};
+  if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) return;
+  document.write('<script src="vendor/supabase.js"><\/script>');
+})();
+</script>
 <script src="sync.js"></script>
 <script src="app.js"></script>
 </body>

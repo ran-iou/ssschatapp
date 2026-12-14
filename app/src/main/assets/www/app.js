@@ -156,13 +156,25 @@
 
   let posts = load(POSTS_KEY, null);
   if (!Array.isArray(posts)) { posts = seedPosts.slice(); save(POSTS_KEY, posts); }
+  else {
+    // Older builds saved the sample posts without their category, which made the
+    // category chips return nothing. Restore it from the seed on first launch.
+    let repaired = false;
+    posts = posts.map((p) => {
+      const seed = seedPosts.find((s) => s.id === p.id);
+      if (!seed || p.category) return p;
+      repaired = true;
+      return Object.assign({}, p, { category: seed.category, expiresAt: p.expiresAt || seed.expiresAt });
+    });
+    if (repaired) save(POSTS_KEY, posts);
+  }
   let dms = load(DMS_KEY, null);
   if (!Array.isArray(dms)) { dms = seedDms; save(DMS_KEY, dms); }
   let notifications = load(NOTIF_KEY, []);
   let seen = load(SEEN_KEY, {});
 
   const state = {
-    view: 'home', tab: 'for', commentsPostId: null, chatId: null,
+    view: 'home', tab: 'for', commentsPostId: null, chatId: null, viewersPostId: null,
     pendingPhoto: null, pendingVoice: null, includeLocation: true,
     category: 'Study', expiry: '120', filter: 'All', showExpired: false,
     query: '', loading: true, editingPostId: null,
@@ -392,9 +404,7 @@
     renderFeed(); renderProfile();
   }
 
-  function openViewers(id) {
-    const post = postById(id);
-    if (!post) return;
+  function renderViewers(post) {
     const list = Array.isArray(post.views) ? post.views : [];
     const el = $('#viewersList');
     el.innerHTML = list.length
@@ -407,6 +417,13 @@
           </div>
         </div>`).join('')
       : '<div class="empty">No views yet. A post counts as viewed after one second on screen.</div>';
+  }
+
+  function openViewers(id) {
+    const post = postById(id);
+    if (!post) return;
+    state.viewersPostId = id;
+    renderViewers(post);
     $('#viewersModal').classList.remove('hidden');
   }
 
@@ -425,12 +442,13 @@
   function deletePost(id) {
     const post = postById(id);
     if (!post) return;
-    if (!window.confirm('Delete this post?')) return;
-    posts = posts.filter((p) => p.id !== id);
-    save(POSTS_KEY, posts);
-    renderFeed(); renderProfile();
-    if (LIVE && sync) sync.deletePost(id).catch(() => {});
-    toast('Post deleted.');
+    askConfirm('Delete post', 'This post will be removed from your feed. You cannot undo it.', 'Delete', () => {
+      posts = posts.filter((p) => p.id !== id);
+      save(POSTS_KEY, posts);
+      renderFeed(); renderProfile();
+      if (LIVE && sync) sync.deletePost(id).catch(() => {});
+      toast('Post deleted.');
+    });
   }
 
   document.addEventListener('click', (event) => {
@@ -472,6 +490,24 @@
     if (convo) openChat(convo.dataset.convo);
   });
 
+  /* ---------------- confirm sheet ---------------- */
+  // window.confirm never returns in a plain WebView (no WebChromeClient
+  // handler), so every destructive action asks through this sheet instead.
+  let confirmHandler = null;
+  function askConfirm(title, body, okLabel, handler) {
+    const modal = $('#confirmModal');
+    if (!modal) { handler(); return; }
+    $('#confirmTitle').textContent = title;
+    $('#confirmBody').textContent = body;
+    $('#confirmOk').textContent = okLabel;
+    confirmHandler = handler;
+    modal.classList.remove('hidden');
+  }
+  function closeConfirm() {
+    $('#confirmModal').classList.add('hidden');
+    confirmHandler = null;
+  }
+
   /* ---------------- viewed-by (IntersectionObserver) ---------------- */
   let viewObserver = null;
   function markViewed(post) {
@@ -486,6 +522,9 @@
     if (!post.views.some((v) => v.clientId === me)) {
       post.views.push({ clientId: me, name: user.name, color: user.color, time: 'just now' });
       save(POSTS_KEY, posts);
+      const label = document.querySelector('.post[data-post-id="' + post.id + '"] .post__viewed span');
+      if (label) label.textContent = 'Viewed by ' + post.views.length;
+      if (state.viewersPostId === post.id) renderViewers(post);
     }
     if (LIVE && sync) sync.markViewed(post.id).catch(() => {});
   }
@@ -1095,6 +1134,15 @@
   });
 
   $('#viewersClose').addEventListener('click', () => $('#viewersModal').classList.add('hidden'));
+  $('#confirmCancel').addEventListener('click', closeConfirm);
+  $('#confirmOk').addEventListener('click', () => {
+    const run = confirmHandler;
+    closeConfirm();
+    if (run) run();
+  });
+  $('#confirmModal').addEventListener('click', (e) => {
+    if (e.target === $('#confirmModal')) closeConfirm();
+  });
   $('#notifBtn').addEventListener('click', () => {
     notifications = notifications.map((n) => Object.assign({}, n, { read: true }));
     save(NOTIF_KEY, notifications);
@@ -1160,6 +1208,9 @@
   }, 260);
 
   if (LIVE) refreshFromSync();
+  else if (window.SSS_CONFIG && window.SSS_CONFIG.SUPABASE_URL && !window.supabase) {
+    setTimeout(() => toast('Live mode needs a newer Android System WebView.'), 1400);
+  }
 
   setInterval(() => { if (state.view === 'home') renderFeed(); }, 60000);
 

@@ -76,7 +76,8 @@ package `com.example.ssschat`, minSdk 24, targetSdk 37.
 ## Run it
 
 Install `SssChat-debug.apk` or open the project in Android Studio and press Run.
-Nothing was launched during this build; see `UNTESTED.md`.
+The build has been run on an Android 11 emulator; see `TESTED.md` for exactly
+what passed and what is still unverified.
 
 ## Supabase
 
@@ -88,6 +89,28 @@ See `SUPABASE_SETUP.md`. The short version:
 4. Rebuild the APK.
 
 ## Demo script for the presentation
+
+### Without Supabase (Local mode, works today)
+
+The chip says `Local`. Everything below runs on one phone and needs no network.
+
+1. Open the app; the feed shows the sample posts with category and useful-for
+   badges. Point at the `Local` chip.
+2. Tap `Study`; only the study post remains. Tap `All`.
+3. Open Compose; type a post, choose `Food` and `Useful 30m`, keep the location
+   tag, and post it. The post appears at the top with both badges.
+4. Wait a second on another post: `Viewed by` goes to 1. Tap the line to show
+   the viewer list.
+5. Like a post and add a comment. Open Messages and send a message.
+6. Open Settings; switch to Dark, then choose the Teal accent. Close and reopen
+   the app to show the choice survived.
+7. Open Compose and tap Dictate: on a phone with Google speech it types as you
+   speak; on an emulator without it, the toast explains why.
+8. Delete your test post; the app asks first, then removes it.
+9. Explain the Live mode path: paste the two Supabase values in `config.js`,
+   rebuild, and two phones share the same feed (`Live · 2`).
+
+### With Supabase (Live mode, after the keys are added)
 
 Use one phone (A) and one phone/emulator (B) on the same Supabase project.
 

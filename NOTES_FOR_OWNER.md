@@ -42,8 +42,8 @@
 
 ## Before the presentation
 
-1. Read `UNTESTED.md` and run the manual checklist.
-2. Create the Supabase project and run `supabase/schema.sql` then `seed.sql`.
+1. Read `TESTED.md` — what passed on the emulator and what still needs a phone.
+2. For Live mode, create the Supabase project and run `supabase/schema.sql` then `seed.sql`.
 3. Paste the URL and anon key into
    `app/src/main/assets/www/config.js`.
 4. Rebuild:

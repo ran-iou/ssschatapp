@@ -194,6 +194,11 @@ public class MainActivity extends AppCompatActivity {
                         WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
                 controller.setAppearanceLightStatusBars(!dark);
                 controller.setAppearanceLightNavigationBars(!dark);
+                // match the system bars to the theme, otherwise a white
+                // navigation bar shows up under the dark UI
+                int barColor = dark ? 0xFF121212 : 0xFFFFFFFF;
+                getWindow().setStatusBarColor(barColor);
+                getWindow().setNavigationBarColor(barColor);
             });
         }
 
